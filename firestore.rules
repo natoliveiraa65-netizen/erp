@@ -1,0 +1,93 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: products
+    // Fields:
+    //   - name: string (required, 1-100 chars)
+    //   - sku: string (required, 1-50 chars)
+    //   - category: string (optional)
+    //   - price: number (required, >= 0)
+    //   - stock: int (required, >= 0)
+    //   - description: string (optional, < 1000 chars)
+    //   - imageUrl: string (optional, valid URL)
+    //   - isTaxable: bool (required)
+    //   - lowStockAlert: bool (required)
+    //   - isAvailableOnline: bool (required)
+    //   - createdAt: timestamp (required)
+    //   - updatedAt: timestamp (required)
+    //   - createdBy: string (required, matches auth.uid)
+    //
+    // Collection: sales
+    // Fields:
+    //   - items: list (required, max 100 items)
+    //   - subtotal: number (required, >= 0)
+    //   - tax: number (required, >= 0)
+    //   - total: number (required, >= 0)
+    //   - paymentMethod: string (required)
+    //   - createdAt: timestamp (required)
+    //   - createdBy: string (required, matches auth.uid)
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.createdBy;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+             (request.auth.token.email == "natoliveiraa65@gmail.com" && request.auth.token.email_verified == true);
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'sku', 'price', 'stock', 'isTaxable', 'lowStockAlert', 'isAvailableOnline', 'createdAt', 'updatedAt', 'createdBy']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.sku is string && data.sku.size() > 0 && data.sku.size() <= 50 &&
+             data.price is number && data.price >= 0 &&
+             data.stock is int &&
+             data.isTaxable is bool &&
+             data.lowStockAlert is bool &&
+             data.isAvailableOnline is bool &&
+             data.createdBy == request.auth.uid;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll(['items', 'subtotal', 'tax', 'total', 'paymentMethod', 'createdAt', 'createdBy']) &&
+             data.items is list && data.items.size() <= 100 &&
+             data.total is number && data.total >= 0 &&
+             data.createdBy == request.auth.uid;
+    }
+
+    // Products Collection
+    match /products/{productId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidProduct(request.resource.data);
+      allow update: if isAuthenticated() && isValidProduct(request.resource.data) && (isDocOwner() || isAdmin());
+      allow delete: if isAuthenticated() && (isDocOwner() || isAdmin());
+    }
+
+    // Sales Collection
+    match /sales/{saleId} {
+      allow read: if isAuthenticated() && (isDocOwner() || isAdmin());
+      allow create: if isAuthenticated() && isValidSale(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // User profiles (if needed later)
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+  }
+}

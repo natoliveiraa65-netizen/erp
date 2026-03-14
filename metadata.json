@@ -1,0 +1,5 @@
+{
+  "name": "ERP Master - PDV & Cadastro",
+  "description": "Sistema ERP completo com PDV (Ponto de Venda) e Cadastro de Produtos com integração Firebase.",
+  "requestFramePermissions": []
+}
